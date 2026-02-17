@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pitch Master | Master Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0f0f11;
+            --sidebar: #161618;
+            --card: #1f1f23;
+            --text-main: #eeeeee;
+            --text-dim: #707076;
+            --accent-abs: #d1ff82; 
+            --accent-rel: #82e9ff;
+            --border: #2a2a2e;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            background-color: var(--bg);
+            color: var(--text-main);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            display: flex;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+            touch-action: none;
+        }
+
+        /* --- Sidebar --- */
+        .sidebar {
+            width: 320px;
+            background: var(--sidebar);
+            border-right: 1px solid var(--border);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            z-index: 100;
+        }
+
+        .brand { font-weight: 800; font-size: 12px; letter-spacing: 4px; color: var(--accent-abs); }
+        .section-title { font-size: 10px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }
+        .control-group { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+        
+        select {
+            width: 100%; background: #121214; color: #fff; border: 1px solid var(--border);
+            padding: 10px; border-radius: 8px; font-size: 13px; outline: none; cursor: pointer;
+        }
+
+        .mute-btn {
+            background: none; border: 1px solid var(--border); border-radius: 8px;
+            padding: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s; width: 45px; height: 45px;
+        }
+        .mute-btn.active { border-color: #ff5e5e; background: rgba(255, 94, 94, 0.1); }
+        .mute-btn svg { width: 20px; height: 20px; fill: var(--text-main); }
+        .mute-btn.active svg { fill: #ff5e5e; }
+
+        /* --- Workspace --- */
+        .workspace { flex-grow: 1; position: relative; display: flex; align-items: center; justify-content: center; }
+
+        .wheel-container { position: relative; width: 800px; height: 800px; display: flex; align-items: center; justify-content: center; }
+
+        /* Radial Lines */
+        .compartments {
+            position: absolute; width: 680px; height: 680px; pointer-events: none; z-index: 1;
+        }
+        .sector-line {
+            position: absolute; width: 1px; height: 340px; background: rgba(255, 255, 255, 0.08);
+            left: 50%; top: 50%; transform-origin: top center;
+        }
+
+        /* Rings */
+        .ring {
+            position: absolute; border-radius: 50%; border: 1.5px solid var(--border);
+            transition: transform 0.5s cubic-bezier(0.19, 1, 0.22, 1), background 0.3s;
+            cursor: grab;
+        }
+        .ring:active { cursor: grabbing; }
+        .outer-ring { width: 680px; height: 680px; z-index: 2; }
+        .inner-ring { width: 440px; height: 440px; z-index: 4; }
+
+        .ring:hover { background: rgba(255, 255, 255, 0.015); }
+        .ring.selected { border-color: rgba(255, 255, 255, 0.4); border-width: 2px; }
+
+        /* Rotation Helper Buttons (Mouse Clicks) */
+        .step-ctrl {
+            position: absolute; z-index: 50; background: var(--sidebar); border: 1px solid var(--border);
+            color: var(--text-dim); padding: 8px 15px; border-radius: 20px; font-size: 10px;
+            font-weight: 800; cursor: pointer; transition: all 0.2s;
+        }
+        .step-ctrl:hover { color: white; border-color: var(--text-dim); }
+        .step-prev { transform: translateX(-400px); }
+        .step-next { transform: translateX(400px); }
+
+        /* Labels */
+        .note-btn {
+            position: absolute; width: 80px; height: 40px; display: flex; align-items: center; justify-content: center;
+            font-weight: 800; font-size: 1.6rem; color: var(--text-dim); cursor: pointer; pointer-events: auto;
+            transition: color 0.2s, transform 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+        }
+        .note-btn.active { color: var(--accent-abs); text-shadow: 0 0 20px var(--accent-abs); }
+        .note-btn.rel-active { color: var(--accent-rel); text-shadow: 0 0 20px var(--accent-rel); }
+
+        .top-marker {
+            position: absolute; top: 35px; width: 4px; height: 30px; 
+            background: var(--accent-abs); border-radius: 2px; z-index: 10;
+            box-shadow: 0 0 15px var(--accent-abs);
+        }
+        
+        #status-bar { position: absolute; bottom: 30px; font-size: 11px; color: #444; letter-spacing: 2px; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="brand">PITCH MASTER PRO</div>
+        
+        <div>
+            <div class="section-title">Master Output</div>
+            <button class="mute-btn" id="mute-toggle">
+                <svg id="speaker-icon" viewBox="0 0 24 24"><path d="M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.85 14,18.71V20.77C18.01,19.86 21,16.28 21,12C21,7.72 18.01,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16.02C15.5,15.29 16.5,13.77 16.5,12M3,9V15H7L12,20V4L7,9H3Z"/></svg>
+            </button>
+        </div>
+
+        <div>
+            <div class="section-title">Nomenclature</div>
+            <div class="control-group">
+                <select id="rel-system">
+                    <option value="solfege">Western Solfege</option>
+                    <option value="sargam">Hindustani Sargam</option>
+                </select>
+            </div>
+        </div>
+
+        <div>
+            <div class="section-title">Accidentals</div>
+            <div class="control-group">
+                <div style="font-size: 10px; color: #555; margin-bottom: 5px;">ABSOLUTE</div>
+                <select id="abs-acc" style="margin-bottom:12px">
+                    <option value="sharps">Sharps (#)</option>
+                    <option value="flats">Flats (b)</option>
+                </select>
+                <div style="font-size: 10px; color: #555; margin-bottom: 5px;">RELATIVE</div>
+                <select id="rel-acc">
+                    <option value="sharps">Sharps (Di, Ri...)</option>
+                    <option value="flats">Flats (Ra, Me...)</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="margin-top:auto; font-size: 11px; color: #444; line-height: 1.8;">
+            <b>ARROWS</b>: Rotate & Octave<br>
+            <b>DRAG</b>: Rotate wheel manually<br>
+            <b>CLICK SIDES</b>: Step Back/Forward<br>
+            <b>NOTE</b>: Toggle chord / Play tone
+        </div>
+    </div>
+
+    <div class="workspace">
+        <button class="step-ctrl step-prev" id="step-prev">BACK</button>
+        <button class="step-ctrl step-next" id="step-next">NEXT</button>
+
+        <div class="top-marker"></div>
+        <div class="wheel-container" id="canvas">
+            <div class="compartments" id="dividers"></div>
+            <div class="ring outer-ring selected" id="ring-outer"></div>
+            <div class="ring inner-ring" id="ring-inner"></div>
+        </div>
+        <div id="status-bar">OCTAVE 4 | SELECTED: OUTER RING</div>
+    </div>
+
+    <script>
+        const data = {
+            abs: {
+                sharps: ['A', 'A#', 'B', 'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#'],
+                flats: ['A', 'Bb', 'B', 'C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab']
+            },
+            solfege: {
+                sharps: ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'So', 'Si', 'La', 'Li', 'Ti'],
+                flats: ['Do', 'Ra', 'Re', 'Me', 'Mi', 'Fa', 'Se', 'So', 'Le', 'La', 'Te', 'Ti']
+            },
+            sargam: ['सा', 'रे॒', 'रे', 'ग॒', 'ग', 'म', 'मं', 'प', 'ध॒', 'ध', 'नि॒', 'नि'],
+            freqs: [440.0, 466.16, 493.88, 523.25, 554.37, 587.33, 622.25, 659.25, 698.46, 739.99, 783.99, 830.61]
+        };
+
+        let currentOctave = 0;
+        let outerRot = 0, innerRot = 0;
+        let activeRing = 'outer';
+        let isMuted = false;
+        let selectedIndices = new Set();
+        let activeVoices = {};
+
+        // For Drag Rotation
+        let isDragging = false;
+        let startAngle = 0;
+        let initialRot = 0;
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const masterGain = audioCtx.createGain();
+        masterGain.connect(audioCtx.destination);
+
+        function init() {
+            const dividers = document.getElementById('dividers');
+            for (let i = 0; i < 12; i++) {
+                const line = document.createElement('div');
+                line.className = 'sector-line';
+                line.style.transform = `translateX(-50%) rotate(${i * 30 + 15}deg)`;
+                dividers.appendChild(line);
+            }
+            renderLabels();
+            setupEvents();
+        }
+
+        function renderLabels() {
+            const outR = document.getElementById('ring-outer');
+            const inR = document.getElementById('ring-inner');
+            outR.innerHTML = ''; inR.innerHTML = '';
+
+            const absNotes = data.abs[document.getElementById('abs-acc').value];
+            const relSys = document.getElementById('rel-system').value;
+            const relNotes = relSys === 'sargam' ? data.sargam : data.solfege[document.getElementById('rel-acc').value];
+
+            absNotes.forEach((n, i) => createNote(outR, n, i, 305, 'abs'));
+            relNotes.forEach((n, i) => createNote(inR, n, i, 185, 'rel'));
+            updateUI();
+        }
+
+        function createNote(container, text, index, radius, type) {
+            const btn = document.createElement('div');
+            btn.className = 'note-btn';
+            btn.innerText = text;
+            const angle = (index * 30) * (Math.PI / 180);
+            btn.style.left = `calc(50% + ${radius * Math.sin(angle)}px - 40px)`;
+            btn.style.top = `calc(50% - ${radius * Math.cos(angle)}px - 20px)`;
+            btn.onclick = (e) => { e.stopPropagation(); toggleNote(index); };
+            container.appendChild(btn);
+        }
+
+        function toggleNote(index) {
+            if (selectedIndices.has(index)) {
+                selectedIndices.delete(index);
+                if (activeVoices[index]) {
+                    const v = activeVoices[index];
+                    v.gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+                    v.osc.stop(audioCtx.currentTime + 0.15);
+                    delete activeVoices[index];
+                }
+            } else {
+                selectedIndices.add(index);
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                const filter = audioCtx.createBiquadFilter();
+                osc.type = 'sine'; 
+                osc.frequency.value = data.freqs[index] * Math.pow(2, currentOctave);
+                filter.type = 'lowpass';
+                filter.frequency.value = 800; 
+                gain.gain.setValueAtTime(0, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.15, audioCtx.currentTime + 0.05);
+                osc.connect(filter).connect(gain).connect(masterGain);
+                osc.start();
+                activeVoices[index] = { osc, gain, filter };
+            }
+            updateUI();
+        }
+
+        function updateUI() {
+            const outR = document.getElementById('ring-outer');
+            const inR = document.getElementById('ring-inner');
+            outR.style.transform = `rotate(${outerRot}deg)`;
+            inR.style.transform = `rotate(${innerRot}deg)`;
+
+            document.querySelectorAll('.note-btn').forEach((btn, i) => {
+                const ring = btn.parentElement;
+                const rot = ring === outR ? outerRot : innerRot;
+                btn.style.transform = `rotate(${-rot}deg)`;
+                const idx = Array.from(ring.children).indexOf(btn);
+                btn.classList.toggle('active', ring === outR && selectedIndices.has(idx));
+                btn.classList.toggle('rel-active', ring === inR && selectedIndices.has(idx));
+            });
+        }
+
+        function playSnap() {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(20, audioCtx.currentTime + 0.04);
+            gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+            osc.connect(masterGain);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.05);
+        }
+
+        // --- Drag & Click Interaction ---
+        function getAngle(x, y) {
+            const canvas = document.getElementById('canvas');
+            const rect = canvas.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            return Math.atan2(y - centerY, x - centerX) * (180 / Math.PI);
+        }
+
+        function setupEvents() {
+            const outR = document.getElementById('ring-outer');
+            const inR = document.getElementById('ring-inner');
+            
+            // Mouse Drag
+            [outR, inR].forEach(ring => {
+                ring.addEventListener('pointerdown', (e) => {
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                    activeRing = ring === outR ? 'outer' : 'inner';
+                    updateSelectionStatus();
+                    
+                    isDragging = true;
+                    initialRot = activeRing === 'outer' ? outerRot : innerRot;
+                    startAngle = getAngle(e.clientX, e.clientY);
+                    ring.setPointerCapture(e.pointerId);
+                    ring.style.transition = 'none'; // Smooth drag
+                });
+
+                ring.addEventListener('pointermove', (e) => {
+                    if (!isDragging) return;
+                    const currentAngle = getAngle(e.clientX, e.clientY);
+                    const diff = currentAngle - startAngle;
+                    if (activeRing === 'outer') {
+                        outerRot = initialRot + diff;
+                    } else {
+                        innerRot = initialRot + diff;
+                    }
+                    updateUI();
+                });
+
+                ring.addEventListener('pointerup', () => {
+                    if (!isDragging) return;
+                    isDragging = false;
+                    ring.style.transition = 'transform 0.5s cubic-bezier(0.19, 1, 0.22, 1)';
+                    // Snap to 30
+                    if (activeRing === 'outer') outerRot = Math.round(outerRot / 30) * 30;
+                    else innerRot = Math.round(innerRot / 30) * 30;
+                    playSnap();
+                    updateUI();
+                });
+            });
+
+            // Arrow Keys (Fixed Logic)
+            window.onkeydown = (e) => {
+                if (e.key === 'ArrowRight') {
+                    if (activeRing === 'outer') outerRot -= 30;
+                    else innerRot -= 30;
+                    playSnap(); updateUI();
+                }
+                if (e.key === 'ArrowLeft') {
+                    if (activeRing === 'outer') outerRot += 30;
+                    else innerRot += 30;
+                    playSnap(); updateUI();
+                }
+                if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                    currentOctave += (e.key === 'ArrowUp' ? 1 : -1);
+                    currentOctave = Math.max(-3, Math.min(3, currentOctave));
+                    updateVoices(); updateSelectionStatus();
+                }
+            };
+
+            // Mouse Click "Step" Controls
+            document.getElementById('step-prev').onclick = () => {
+                if (activeRing === 'outer') outerRot += 30; else innerRot += 30;
+                playSnap(); updateUI();
+            };
+            document.getElementById('step-next').onclick = () => {
+                if (activeRing === 'outer') outerRot -= 30; else innerRot -= 30;
+                playSnap(); updateUI();
+            };
+
+            document.getElementById('mute-toggle').onclick = function() {
+                isMuted = !isMuted;
+                this.classList.toggle('active', isMuted);
+                masterGain.gain.setTargetAtTime(isMuted ? 0 : 1, audioCtx.currentTime, 0.05);
+                this.innerHTML = isMuted 
+                    ? '<svg viewBox="0 0 24 24"><path d="M3.27,3L2,4.27L7.73,10H3V14H7L12,19V14.27L17.03,19.3C16.1,19.9 15.1,20.3 14,20.57V22.63C15.6,22.3 17.1,21.6 18.43,20.7L20.73,23L22,21.73L3.27,3M12,4L9.91,6.09L12,8.18V4M19,12C19,10.22 18.07,8.66 16.68,7.77L18.15,6.3C20,7.74 21,9.75 21,12C21,14.25 20,16.26 18.15,17.7L16.68,16.23C18.07,15.34 19,13.78 19,12M14,11.17V7.97C15.5,8.71 16.5,10.23 16.5,12C16.5,12.3 16.46,12.59 16.4,12.87L14,10.47V11.17Z"/></svg>'
+                    : '<svg viewBox="0 0 24 24"><path d="M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.85 14,18.71V20.77C18.01,19.86 21,16.28 21,12C21,7.72 18.01,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16.02C15.5,15.29 16.5,13.77 16.5,12M3,9V15H7L12,20V4L7,9H3Z"/></svg>';
+            };
+        }
+
+        function updateVoices() {
+            selectedIndices.forEach(idx => {
+                if (activeVoices[idx]) {
+                    activeVoices[idx].osc.frequency.setTargetAtTime(data.freqs[idx] * Math.pow(2, currentOctave), audioCtx.currentTime, 0.1);
+                }
+            });
+        }
+
+        function updateSelectionStatus() {
+            document.getElementById('ring-outer').classList.toggle('selected', activeRing === 'outer');
+            document.getElementById('ring-inner').classList.toggle('selected', activeRing === 'inner');
+            document.getElementById('status-bar').innerText = `OCTAVE ${currentOctave + 4} | SELECTED: ${activeRing.toUpperCase()} RING`;
+        }
+
+        document.querySelectorAll('select').forEach(s => s.onchange = renderLabels);
+        init();
+    </script>
+</body>
+</html>
